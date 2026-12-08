@@ -244,6 +244,7 @@ jobs:
             yq eval '.spec.instance.image.architecture = strenv(PLATFORM)' -i tests/holodeck_ubuntu.yaml
             yq eval '.spec.instance.type = "g5g.xlarge"' -i tests/holodeck_ubuntu.yaml
             yq eval '.spec.instance.region = "us-west-2"' -i tests/holodeck_ubuntu.yaml
+            yq eval '.spec.instance.availabilityZone = "us-west-2b"' -i tests/holodeck_ubuntu.yaml
           fi
 
       - name: Set up Holodeck
