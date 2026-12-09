@@ -195,6 +195,7 @@ jobs:
       matrix:
         kernel_version: ${{ fromJson(needs.collect-e2e-test-matrix.outputs.matrix_values) }}
         exclude: ${{ fromJson(needs.collect-e2e-test-matrix.outputs.exclude_matrix_values) }}
+      fail-fast: false
       max-parallel: 5
     steps:
       - name: Check out code
@@ -308,23 +309,45 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: nvidiadriver-Precompiled-e2e-test-logs
+          name: nvidiadriver-Precompiled-e2e-test-logs-${{ matrix.kernel_version }}
           path: ./logs/
           retention-days: 15
+
+  select-kernels-to-publish:
+    runs-on: linux-amd64-cpu4
+    needs:
+      - collect-e2e-test-matrix
+      - e2e-tests-nvidiadriver
+    if: ${{ !cancelled() && needs.e2e-tests-nvidiadriver.result != 'skipped' }}
+    outputs:
+      publish_kernel_versions: ${{ steps.select_kernels_to_publish.outputs.publish_kernel_versions }}
+      held_back_kernel_versions: ${{ steps.select_kernels_to_publish.outputs.held_back_kernel_versions }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Select kernels whose e2e tests passed
+        id: select_kernels_to_publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          E2E_KERNEL_VERSIONS: ${{ needs.collect-e2e-test-matrix.outputs.matrix_values }}
+          E2E_EXCLUDED_KERNEL_VERSIONS: ${{ needs.collect-e2e-test-matrix.outputs.exclude_matrix_values }}
+          BUILT_KERNEL_VERSIONS: ${{ needs.collect-e2e-test-matrix.outputs.publish_matrix_values }}
+        run: .github/scripts/select-precompiled-kernels-to-publish.sh
 
   publish-precompiled-image:
     runs-on: linux-amd64-cpu4
     needs:
       - set-driver-version-matrix
-      - collect-e2e-test-matrix
-      - e2e-tests-nvidiadriver
+      - select-kernels-to-publish
+    if: ${{ !cancelled() && needs.select-kernels-to-publish.result == 'success' && needs.select-kernels-to-publish.outputs.publish_kernel_versions != '[]' }}
     env:
       REGISTRY_AUTH_FILE: ${{ github.workspace }}/config.json
     strategy:
+      fail-fast: false
       max-parallel: 5
       matrix:
         driver_branch: ${{ fromJson(needs.set-driver-version-matrix.outputs.driver_branch) }}
-        kernel_version: ${{ fromJson(needs.collect-e2e-test-matrix.outputs.publish_matrix_values) }}
+        kernel_version: ${{ fromJson(needs.select-kernels-to-publish.outputs.publish_kernel_versions) }}
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -422,6 +445,7 @@ jobs:
   notify-published-images:
     runs-on: linux-amd64-cpu4
     needs:
+      - select-kernels-to-publish
       - publish-precompiled-image
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.publish-precompiled-image.result != 'skipped' }}
     steps:
@@ -454,5 +478,5 @@ jobs:
           payload: |
             {
               "channel": "${{ secrets.SLACK_CHANNEL_ID }}",
-              "text": "${{ secrets.PUBLISHED_PRECOMPILED_IMAGE_MESSAGE }}${{ needs.publish-precompiled-image.result != 'success' && ' (incomplete: some publish jobs failed, see Details)' || '' }}\n${{ steps.collect_published_images.outputs.image_list }}\nDetails: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+              "text": "${{ secrets.PUBLISHED_PRECOMPILED_IMAGE_MESSAGE }}${{ needs.publish-precompiled-image.result != 'success' && ' (incomplete: some publish jobs failed, see Details)' || '' }}${{ needs.select-kernels-to-publish.outputs.held_back_kernel_versions != '[]' && format(' (held back after failed e2e tests: {0})', join(fromJSON(needs.select-kernels-to-publish.outputs.held_back_kernel_versions), ', ')) || '' }}\n${{ steps.collect_published_images.outputs.image_list }}\nDetails: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             }
