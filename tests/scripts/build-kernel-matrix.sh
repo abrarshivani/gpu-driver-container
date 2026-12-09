@@ -46,6 +46,11 @@ for PLATFORM in "${PLATFORMS[@]}"; do
       fi
     done
   fi
+  # A run of only azure-fde or only nvidia-64k leaves the other platform with no flavor, and bash
+  # before 5.2 aborts under set -u when get_kernel_versions_to_test expands an empty array by name.
+  if [[ ${#FLAVORS_FOR_PLATFORM[@]} -eq 0 ]]; then
+    continue
+  fi
   KERNEL_VERSIONS=($(get_kernel_versions_to_test FLAVORS_FOR_PLATFORM[@] DRIVER_BRANCHES[@] "$DIST" "$LTS_KERNEL" "$PLATFORM_SUFFIX"))
   if [[ ${#KERNEL_VERSIONS[@]} -gt 0 ]]; then
     printf '%s\n' "${KERNEL_VERSIONS[@]}" | jq -R . | jq -s . \
