@@ -67,9 +67,13 @@ concurrency:
   group: precompiled-driver-build-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   set-driver-version-matrix:
-    runs-on: linux-amd64-cpu4
+    runs-on: ubuntu-24.04
     outputs:
       driver_branch: ${{ steps.generate_matrix_config.outputs.driver_branch }}
       exclude_build_matrix_pairs: ${{ steps.generate_matrix_config.outputs.exclude_build_matrix_pairs }}
@@ -111,7 +115,7 @@ jobs:
       output: oci
 
   determine-e2e-test-matrix:
-    runs-on: linux-amd64-cpu4
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         dist: ${{ fromJson(needs.set-driver-version-matrix.outputs.dist) }}
@@ -155,7 +159,7 @@ jobs:
           retention-days: 1
 
   collect-e2e-test-matrix:
-    runs-on: linux-amd64-cpu4
+    runs-on: ubuntu-24.04
     needs:
       - determine-e2e-test-matrix
       - set-driver-version-matrix
@@ -212,7 +216,7 @@ jobs:
             }
 
   e2e-tests-nvidiadriver:
-    runs-on: linux-amd64-cpu4
+    runs-on: ubuntu-24.04
     needs:
       - collect-e2e-test-matrix
       - set-driver-version-matrix
@@ -339,7 +343,7 @@ jobs:
           retention-days: 15
 
   publish-precompiled-image:
-    runs-on: linux-amd64-cpu4
+    runs-on: ubuntu-24.04
     needs:
       - set-driver-version-matrix
       - collect-e2e-test-matrix
@@ -450,7 +454,7 @@ jobs:
           retention-days: 1
 
   notify-published-images:
-    runs-on: linux-amd64-cpu4
+    runs-on: ubuntu-24.04
     needs:
       - set-driver-version-matrix
       - publish-precompiled-image
